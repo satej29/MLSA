@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Todo List</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+        h1 { text-align: center; }
+        .task-form, .filters, .task-list { margin-bottom: 1.5rem; }
+        .task-row { display: flex; flex-wrap: wrap; gap: .75rem; }
+        .task-row input, .task-row select { flex: 1; min-width: 150px; padding: .5rem; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: .75rem; border: 1px solid #ccc; text-align: left; }
+        tr.completed { background: #e8ffe8; }
+        .reminder { color: #b33; font-weight: bold; }
+        button { cursor: pointer; padding: .5rem .75rem; }
+    </style>
+</head>
+<body>
+    <h1>Todo List</h1>
+
+    <div class="task-form">
+        <div class="task-row">
+            <input id="task-title" placeholder="Task title">
+            <select id="task-priority">
+                <option value="Low">Low</option>
+                <option value="Medium" selected>Medium</option>
+                <option value="High">High</option>
+            </select>
+            <input id="task-due" type="date">
+            <button id="add-task">Add Task</button>
+        </div>
+    </div>
+
+    <div class="filters">
+        <button data-filter="all">All</button>
+        <button data-filter="pending">Pending</button>
+        <button data-filter="completed">Completed</button>
+    </div>
+
+    <div class="task-list">
+        <table>
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Priority</th>
+                    <th>Due Date</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="tasks-body"></tbody>
+        </table>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'todoTasks';
+        let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        let currentFilter = 'all';
+
+        function saveTasks() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        }
+
+        function parseDate(dateString) {
+            return new Date(dateString + 'T23:59:59');
+        }
+
+        function deadlineNear(dueDate) {
+            if (!dueDate) return false;
+            const due = parseDate(dueDate);
+            const now = new Date();
+            const diff = (due - now) / (1000 * 60 * 60 * 24);
+            return diff >= 0 && diff <= 3;
+        }
+
+        function renderTasks() {
+            const tbody = document.getElementById('tasks-body');
+            tbody.innerHTML = '';
+            tasks
+                .filter(task => currentFilter === 'all' ||
+                    (currentFilter === 'pending' && !task.completed) ||
+                    (currentFilter === 'completed' && task.completed))
+                .forEach(task => {
+                    const row = document.createElement('tr');
+                    if (task.completed) row.classList.add('completed');
+
+                    const reminderText = !task.completed && deadlineNear(task.dueDate)
+                        ? ' <span class="reminder">Deadline near!</span>' : '';
+
+                    row.innerHTML = `
+                        <td>${task.title}${reminderText}</td>
+                        <td>${task.priority}</td>
+                        <td>${task.dueDate || '-'}</td>
+                        <td>${task.completed ? 'Completed' : 'Pending'}</td>
+                        <td>
+                            <button data-action="complete" data-id="${task.id}">
+                                ${task.completed ? 'Undo' : 'Complete'}
+                            </button>
+                            <button data-action="delete" data-id="${task.id}">Delete</button>
+                        </td>`;
+                    tbody.appendChild(row);
+                });
+        }
+
+        function addTask() {
+            const title = document.getElementById('task-title').value.trim();
+            const priority = document.getElementById('task-priority').value;
+            const dueDate = document.getElementById('task-due').value;
+            if (!title) return alert('Enter a task title.');
+
+            tasks.push({
+                id: Date.now(),
+                title,
+                priority,
+                dueDate,
+                completed: false
+            });
+
+            saveTasks();
+            renderTasks();
+            document.getElementById('task-title').value = '';
+            document.getElementById('task-due').value = '';
+        }
+
+        document.getElementById('add-task').addEventListener('click', addTask);
+
+        document.querySelectorAll('.filters button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentFilter = btn.dataset.filter;
+                renderTasks();
+            });
+        });
+
+        document.getElementById('tasks-body').addEventListener('click', event => {
+            const button = event.target.closest('button');
+            if (!button) return;
+            const action = button.dataset.action;
+            const id = Number(button.dataset.id);
+            const index = tasks.findIndex(task => task.id === id);
+            if (index === -1) return;
+
+            if (action === 'complete') {
+                tasks[index].completed = !tasks[index].completed;
+            } else if (action === 'delete') {
+                tasks.splice(index, 1);
+            }
+
+            saveTasks();
+            renderTasks();
+        });
+
+        renderTasks();
+    </script>
+</body>
+</html>

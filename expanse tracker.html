@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Expense Tracker</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+        h1 { text-align: center; }
+        .expense-form, .summary, .reports { margin-bottom: 1.5rem; }
+        .expense-row { display: flex; flex-wrap: wrap; gap: .75rem; }
+        .expense-row input, .expense-row select { flex: 1; min-width: 150px; padding: .5rem; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+        th, td { padding: .75rem; border: 1px solid #ccc; text-align: left; }
+        .bar { font-family: monospace; }
+        .alert { color: red; font-weight: bold; }
+        button { cursor: pointer; padding: .5rem .75rem; }
+    </style>
+</head>
+<body>
+    <h1>Expense Tracker</h1>
+
+    <div class="expense-form">
+        <div class="expense-row">
+            <input id="expense-amount" type="number" placeholder="Amount" step="0.01">
+            <select id="expense-category">
+                <option value="Food">Food</option>
+                <option value="Transport">Transport</option>
+                <option value="Entertainment">Entertainment</option>
+                <option value="Utilities">Utilities</option>
+                <option value="Other" selected>Other</option>
+            </select>
+            <input id="expense-date" type="date">
+            <button id="add-expense">Add Expense</button>
+        </div>
+        <div>
+            <label for="budget-limit">Monthly Budget Limit: </label>
+            <input id="budget-limit" type="number" step="0.01" placeholder="Set limit">
+            <button id="set-budget">Set Budget</button>
+        </div>
+    </div>
+
+    <div class="summary">
+        <h2>Total Expenses: <span id="total-expenses">0.00</span></h2>
+        <h3>Category Summary</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th>Total</th>
+                </tr>
+            </thead>
+            <tbody id="category-summary"></tbody>
+        </table>
+        <div id="budget-alert"></div>
+    </div>
+
+    <div class="reports">
+        <button id="weekly-report">Generate Weekly Report</button>
+        <button id="download-csv">Download CSV</button>
+        <div id="weekly-report-output"></div>
+        <div id="bar-chart"></div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'expenseData';
+        const BUDGET_KEY = 'budgetLimit';
+        let expenses = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        let budgetLimit = parseFloat(localStorage.getItem(BUDGET_KEY) || '0');
+
+        function saveExpenses() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+        }
+
+        function saveBudget() {
+            localStorage.setItem(BUDGET_KEY, budgetLimit.toString());
+        }
+
+        function calculateTotal() {
+            return expenses.reduce((sum, exp) => sum + parseFloat(exp.amount), 0);
+        }
+
+        function calculateCategorySummary() {
+            const summary = {};
+            expenses.forEach(exp => {
+                summary[exp.category] = (summary[exp.category] || 0) + parseFloat(exp.amount);
+            });
+            return summary;
+        }
+
+        function renderSummary() {
+            const total = calculateTotal();
+            document.getElementById('total-expenses').textContent = total.toFixed(2);
+            const summary = calculateCategorySummary();
+            const tbody = document.getElementById('category-summary');
+            tbody.innerHTML = '';
+            Object.keys(summary).forEach(cat => {
+                const row = document.createElement('tr');
+                row.innerHTML = `<td>${cat}</td><td>${summary[cat].toFixed(2)}</td>`;
+                tbody.appendChild(row);
+            });
+
+            const alertDiv = document.getElementById('budget-alert');
+            if (budgetLimit > 0 && total > budgetLimit) {
+                alertDiv.innerHTML = '<div class="alert">Alert: You have exceeded your budget limit!</div>';
+            } else {
+                alertDiv.innerHTML = '';
+            }
+        }
+
+        function generateWeeklyReport() {
+            const weeks = {};
+            expenses.forEach(exp => {
+                const date = new Date(exp.date);
+                const weekStart = new Date(date.setDate(date.getDate() - date.getDay()));
+                const key = weekStart.toISOString().split('T')[0];
+                weeks[key] = (weeks[key] || 0) + parseFloat(exp.amount);
+            });
+            const output = document.getElementById('weekly-report-output');
+            output.innerHTML = '<h3>Weekly Report</h3>';
+            Object.keys(weeks).sort().forEach(week => {
+                output.innerHTML += `<p>Week starting ${week}: ${weeks[week].toFixed(2)}</p>`;
+            });
+        }
+
+        function generateBarChart() {
+            const summary = calculateCategorySummary();
+            const chart = document.getElementById('bar-chart');
+            chart.innerHTML = '<h3>Spending Bar Chart</h3><div class="bar">';
+            const max = Math.max(...Object.values(summary));
+            Object.keys(summary).forEach(cat => {
+                const barLength = Math.round((summary[cat] / max) * 20);
+                chart.innerHTML += `${cat}: ${'█'.repeat(barLength)} (${summary[cat].toFixed(2)})<br>`;
+            });
+            chart.innerHTML += '</div>';
+        }
+
+        function downloadCSV() {
+            let csv = 'Date,Amount,Category\n';
+            expenses.forEach(exp => {
+                csv += `${exp.date},${exp.amount},${exp.category}\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'expenses.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function addExpense() {
+            const amount = parseFloat(document.getElementById('expense-amount').value);
+            const category = document.getElementById('expense-category').value;
+            const date = document.getElementById('expense-date').value;
+            if (!amount || !date) return alert('Enter amount and date.');
+            expenses.push({ amount, category, date });
+            saveExpenses();
+            renderSummary();
+            generateBarChart();
+            document.getElementById('expense-amount').value = '';
+            document.getElementById('expense-date').value = '';
+        }
+
+        function setBudget() {
+            budgetLimit = parseFloat(document.getElementById('budget-limit').value) || 0;
+            saveBudget();
+            renderSummary();
+        }
+
+        document.getElementById('add-expense').addEventListener('click', addExpense);
+        document.getElementById('set-budget').addEventListener('click', setBudget);
+        document.getElementById('weekly-report').addEventListener('click', generateWeeklyReport);
+        document.getElementById('download-csv').addEventListener('click', downloadCSV);
+
+        renderSummary();
+        generateBarChart();
+    </script>
+</body>
+</html>
